@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Next.js build output
+.next/
+out/
+*.tsbuildinfo
+
+# Vercel local state
+.vercel/
+
+# Environment variables (never commit live credentials)
+.env*
+!.env.example
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+*.log

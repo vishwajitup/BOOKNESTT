@@ -1,0 +1,33 @@
+import type { Metadata } from 'next';
+import { Plus_Jakarta_Sans } from 'next/font/google';
+import './globals.css';
+import { ToastProvider } from '@/components/ToastProvider';
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  display: 'swap',
+});
+
+export const metadata: Metadata = {
+  title: 'BookNest — Digital Public Library & Book Exchange System',
+  description:
+    'BookNest is a web-based platform enabling community members, students, professors, and schools to manage book donations, borrowing, returns, and book exchange activities.',
+  icons: {
+    icon: '/booknest-logo.png',
+  },
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en">
+      <body className={plusJakarta.className}>
+        <ToastProvider>{children}</ToastProvider>
+      </body>
+    </html>
+  );
+}
