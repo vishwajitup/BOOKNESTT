@@ -95,3 +95,12 @@ Configure the following Environment Variables in **Vercel Project Settings → E
 | `NEXT_PUBLIC_SUPABASE_URL`             | Public      | Your Supabase project URL (`https://<ref>.supabase.co`) |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Public      | Supabase publishable/anon key |
 | `SUPABASE_SECRET_KEY`                  | Server-only | Supabase service-role secret key (never expose to browser) |
+
+---
+
+## Contributors
+
+| Contributor | GitHub | Scope |
+| ----------- | ------ | ----- |
+| **vishwajitup** | [@vishwajitup](https://github.com/vishwajitup) | Repository Owner, Core Architecture, Auth & Frontend Portal |
+| **shradha1329** | [@shradha1329](https://github.com/shradha1329) | Member 3 — Library REST APIs, Copy Stock Sync, User Governance, Schema Docs & Vercel Config |
