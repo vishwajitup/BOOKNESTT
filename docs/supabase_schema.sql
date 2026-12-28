@@ -241,3 +241,9 @@ create policy "exchanges_staff_update" on public.book_exchanges
 drop policy if exists "exchanges_admin_delete" on public.book_exchanges;
 create policy "exchanges_admin_delete" on public.book_exchanges
   for delete to authenticated using (public.current_booknest_role() = 1);
+
+-- Explicit PostgreSQL role grants so Supabase API roles can query/mutate RLS-protected tables
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;
+grant execute on function public.current_booknest_role() to authenticated, service_role;
