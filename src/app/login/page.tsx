@@ -18,7 +18,9 @@ import {
   Lock,
   RotateCw,
   ArrowRight,
+  Sparkles,
 } from 'lucide-react';
+import { SlidePanel, SlideTabs, SwipeDeck } from '@/components/SwipeMotion';
 
 const SIMULATION_STEPS_USER = [
   { pct: 25, label: 'Verifying Supabase Auth session & member profile' },
@@ -33,6 +35,45 @@ const SIMULATION_STEPS_ADMIN = [
   { pct: 84, label: 'Loading Donors, Circulation & Governance ledgers' },
   { pct: 100, label: 'Admin console verified — launching dashboard' },
 ];
+
+const HERO_SLIDES = [
+  {
+    id: 'donations',
+    tag: 'Catalog & Donations',
+    title: 'Real-Time Book Donation & Inventory',
+    desc: 'Log community and school donations with ISBN metadata, condition grades, and instant copy synchronization.',
+    bg: '#e6f6f8',
+    fg: '#0e9aa7',
+    icon: BookOpen,
+  },
+  {
+    id: 'circulation',
+    tag: 'Smart Circulation',
+    title: 'Automated Borrowing & Due-Date Tracking',
+    desc: 'Track pending requests, issued copies, returns, and overdue reminders with atomic stock protection.',
+    bg: '#e0f2fe',
+    fg: '#0284c7',
+    icon: ClipboardList,
+  },
+  {
+    id: 'exchanges',
+    tag: 'Peer Swaps',
+    title: 'Community & Campus Book Exchanges',
+    desc: 'Coordinate verified peer-to-peer book exchanges across students, professors, and partner institutions.',
+    bg: '#dcfce7',
+    fg: '#16a34a',
+    icon: RefreshCw,
+  },
+  {
+    id: 'governance',
+    tag: 'Role Security',
+    title: 'Hardened Role-Based Access Portal',
+    desc: 'Dedicated permissions for Students, Professors, Community Members, Coordinators, and Administrators.',
+    bg: '#ede9fe',
+    fg: '#6d28d9',
+    icon: ShieldCheck,
+  },
+] as const;
 
 const ORBIT_RADIUS = 52;
 const ORBIT_CIRCUMFERENCE = 2 * Math.PI * ORBIT_RADIUS;
@@ -60,6 +101,7 @@ export default function LoginPage() {
   const isMountedRef = useRef(true);
   const [portal, setPortal] = useState<'user' | 'admin'>('user');
   const [userMode, setUserMode] = useState<'signin' | 'signup'>('signin');
+  const [slideDir, setSlideDir] = useState<1 | -1>(1);
 
   // Sign In fields
   const [identifier, setIdentifier] = useState('');
@@ -87,9 +129,11 @@ export default function LoginPage() {
 
   // Live health indicator
   const [healthStatus, setHealthStatus] = useState<HealthStatus>('checking');
+  const [healthDetail, setHealthDetail] = useState('');
 
   const checkHealth = useCallback(async () => {
     setHealthStatus('checking');
+    setHealthDetail('');
     try {
       const res = await fetch('/api/health', { cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
@@ -98,6 +142,11 @@ export default function LoginPage() {
         setHealthStatus('healthy');
       } else if (data?.status === 'misconfigured') {
         setHealthStatus('misconfigured');
+        if (data?.detail) {
+          setHealthDetail(String(data.detail));
+        } else if (Array.isArray(data?.missing) && data.missing.length > 0) {
+          setHealthDetail(`Missing: ${data.missing.join(', ')}`);
+        }
       } else {
         setHealthStatus('offline');
       }
@@ -122,8 +171,9 @@ export default function LoginPage() {
 
   const pwdStrength = evaluatePassword(regPassword);
 
-  function switchPortal(next: 'user' | 'admin') {
+  function switchPortal(next: 'user' | 'admin', dir?: 1 | -1) {
     if (loading || simulating) return;
+    setSlideDir(dir ?? (next === 'admin' ? 1 : -1));
     setPortal(next);
     setError('');
     setSuggestedPortal(null);
@@ -133,8 +183,9 @@ export default function LoginPage() {
     setShowPwd(false);
   }
 
-  function switchUserMode(next: 'signin' | 'signup') {
+  function switchUserMode(next: 'signin' | 'signup', dir?: 1 | -1) {
     if (loading || simulating) return;
+    setSlideDir(dir ?? (next === 'signup' ? 1 : -1));
     setUserMode(next);
     setError('');
     setSuggestedPortal(null);
@@ -155,7 +206,7 @@ export default function LoginPage() {
       if (!isMountedRef.current) return;
       setSimStepIdx(i);
       setSimPct(steps[i].pct);
-      await new Promise((r) => setTimeout(r, i === steps.length - 1 ? 260 : 340));
+      await new Promise((r) => setTimeout(r, i === steps.length - 1 ? 240 : 310));
     }
 
     if (!isMountedRef.current) return;
@@ -260,7 +311,7 @@ export default function LoginPage() {
       );
       setIdentifier(trimmedEmail);
       setPassword('');
-      setUserMode('signin');
+      switchUserMode('signin', -1);
     } catch {
       setError('Network error while registering account. Please try again.');
       setLoading(false);
@@ -283,7 +334,9 @@ export default function LoginPage() {
       ? 'Governance access for librarians and system administrators'
       : userMode === 'signup'
         ? 'Register your live community, student, or educator account'
-        : 'Choose your portal to access the live Supabase library workspace';
+        : 'Swipe or select your portal to access the live library workspace';
+
+  const activeSlideKey = portal === 'admin' ? 'admin-signin' : `user-${userMode}`;
 
   return (
     <>
@@ -374,19 +427,41 @@ export default function LoginPage() {
             A unified community and school platform to donate books, browse shared catalogs,
             manage borrowing and due-date returns, and coordinate peer-to-peer book exchanges.
           </p>
-          <div className="feature-chips">
-            <span className="feature-chip stagger-card" style={{ ['--stagger' as string]: 1 }}>
-              <BookOpen size={15} color="#0e9aa7" /> Book Donations
-            </span>
-            <span className="feature-chip stagger-card" style={{ ['--stagger' as string]: 2 }}>
-              <ClipboardList size={15} color="#0284c7" /> Borrowing &amp; Returns
-            </span>
-            <span className="feature-chip stagger-card" style={{ ['--stagger' as string]: 3 }}>
-              <RefreshCw size={15} color="#16a34a" /> Book Exchanges
-            </span>
+
+          <div className="login-showcase-wrap">
+            <SwipeDeck
+              items={HERO_SLIDES}
+              keyExtractor={(s) => s.id}
+              slidesPerView={{ mobile: 1, tablet: 1, desktop: 1 }}
+              autoPlayMs={5200}
+              showArrows
+              showDots
+              renderItem={(slide) => {
+                const Icon = slide.icon;
+                return (
+                  <div className="login-slide-card">
+                    <div
+                      className="login-slide-icon"
+                      style={{ background: slide.bg, color: slide.fg }}
+                    >
+                      <Icon size={21} />
+                    </div>
+                    <div>
+                      <span className="login-slide-tag">
+                        <Sparkles size={11} style={{ display: 'inline', marginRight: 4, verticalAlign: -1 }} />
+                        {slide.tag}
+                      </span>
+                      <div className="login-slide-title">{slide.title}</div>
+                      <p className="login-slide-desc">{slide.desc}</p>
+                    </div>
+                  </div>
+                );
+              }}
+            />
           </div>
+
           <div className="brand-roles-caption">
-            Role-based workspace for Students, Professors, Community Members, Coordinators &amp; Librarians
+            Swipe slides above · Role-based workspace for Students, Professors, Members, Coordinators &amp; Librarians
           </div>
         </div>
 
@@ -397,291 +472,280 @@ export default function LoginPage() {
           </div>
 
           <div className={`login-card fade-in ${portal === 'admin' ? 'login-card-admin' : ''}`}>
-            <div className="portal-tabs" role="tablist" aria-label="Login portal selection">
-              <button
-                type="button"
-                role="tab"
-                id="tab-user-portal"
-                aria-selected={portal === 'user'}
-                aria-controls="portal-panel"
-                className={`portal-tab ${portal === 'user' ? 'active-user' : ''}`}
-                onClick={() => switchPortal('user')}
-              >
-                <User size={16} />
-                User Login
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id="tab-admin-portal"
-                aria-selected={portal === 'admin'}
-                aria-controls="portal-panel"
-                className={`portal-tab ${portal === 'admin' ? 'active-admin' : ''}`}
-                onClick={() => switchPortal('admin')}
-              >
-                <ShieldCheck size={16} />
-                Admin Login
-              </button>
-            </div>
+            <SlideTabs
+              ariaLabel="Login portal selection"
+              variant={portal === 'admin' ? 'portal-admin' : 'portal'}
+              fullWidth
+              activeId={portal}
+              onChange={(next, dir) => switchPortal(next, dir)}
+              tabs={[
+                { id: 'user', label: 'User Login', icon: <User size={16} /> },
+                { id: 'admin', label: 'Admin Login', icon: <ShieldCheck size={16} /> },
+              ]}
+            />
 
             {portal === 'user' && (
-              <div className="sub-mode-tabs" role="tablist" aria-label="User authentication mode">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={userMode === 'signin'}
-                  className={`sub-mode-tab ${userMode === 'signin' ? 'active' : ''}`}
-                  onClick={() => switchUserMode('signin')}
-                >
-                  Sign In
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={userMode === 'signup'}
-                  className={`sub-mode-tab ${userMode === 'signup' ? 'active' : ''}`}
-                  onClick={() => switchUserMode('signup')}
-                >
-                  Create Account
-                </button>
-              </div>
+              <SlideTabs
+                ariaLabel="User authentication mode"
+                variant="sub"
+                fullWidth
+                activeId={userMode}
+                onChange={(next, dir) => switchUserMode(next, dir)}
+                tabs={[
+                  { id: 'signin', label: 'Sign In' },
+                  { id: 'signup', label: 'Create Account' },
+                ]}
+              />
             )}
 
-            <div className="portal-note" id="portal-panel" role="tabpanel">
-              {portal === 'admin' ? (
-                <>
-                  <ShieldCheck size={15} color="#132a46" style={{ flexShrink: 0 }} />
-                  <span>Library Administrator Portal (Full Database Governance)</span>
-                </>
-              ) : userMode === 'signin' ? (
-                <>
-                  <User size={15} color="#0e9aa7" style={{ flexShrink: 0 }} />
-                  <span>Live Student, Professor, Coordinator &amp; Member Sign In</span>
-                </>
-              ) : (
-                <>
-                  <UserPlus size={15} color="#0e9aa7" style={{ flexShrink: 0 }} />
-                  <span>Register a Live Student, Professor or Member Account</span>
-                </>
+            <SlidePanel
+              slideKey={activeSlideKey}
+              direction={slideDir}
+              onSwipeLeft={() => {
+                if (portal === 'user' && userMode === 'signin') switchUserMode('signup', 1);
+                else if (portal === 'user' && userMode === 'signup') switchPortal('admin', 1);
+              }}
+              onSwipeRight={() => {
+                if (portal === 'admin') switchPortal('user', -1);
+                else if (portal === 'user' && userMode === 'signup') switchUserMode('signin', -1);
+              }}
+            >
+              <div className="portal-note" id="portal-panel" role="tabpanel">
+                {portal === 'admin' ? (
+                  <>
+                    <ShieldCheck size={15} color="#132a46" style={{ flexShrink: 0 }} />
+                    <span>Library Administrator Portal (Full Database Governance)</span>
+                  </>
+                ) : userMode === 'signin' ? (
+                  <>
+                    <User size={15} color="#0e9aa7" style={{ flexShrink: 0 }} />
+                    <span>Live Student, Professor, Coordinator &amp; Member Sign In</span>
+                  </>
+                ) : (
+                  <>
+                    <UserPlus size={15} color="#0e9aa7" style={{ flexShrink: 0 }} />
+                    <span>Register a Live Student, Professor or Member Account</span>
+                  </>
+                )}
+              </div>
+
+              {error && (
+                <div className="alert-err login-alert" role="alert">
+                  <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <div className="login-alert-body">
+                    <span>{error}</span>
+                    {suggestedPortal && (
+                      <button
+                        type="button"
+                        className="alert-switch-btn"
+                        onClick={() => switchPortal(suggestedPortal)}
+                      >
+                        Switch to {suggestedPortal === 'admin' ? 'Admin Login' : 'User Login'}
+                        <ArrowRight size={13} />
+                      </button>
+                    )}
+                  </div>
+                </div>
               )}
-            </div>
+              {notice && (
+                <div className="alert-ok login-alert" role="status">
+                  <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <span>{notice}</span>
+                </div>
+              )}
 
-            {error && (
-              <div className="alert-err login-alert" role="alert">
-                <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
-                <div className="login-alert-body">
-                  <span>{error}</span>
-                  {suggestedPortal && (
-                    <button
-                      type="button"
-                      className="alert-switch-btn"
-                      onClick={() => switchPortal(suggestedPortal)}
-                    >
-                      Switch to {suggestedPortal === 'admin' ? 'Admin Login' : 'User Login'}
-                      <ArrowRight size={13} />
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-            {notice && (
-              <div className="alert-ok login-alert" role="status">
-                <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: 1 }} />
-                <span>{notice}</span>
-              </div>
-            )}
-
-            {portal === 'user' && userMode === 'signup' ? (
-              <form key="signup-form" className="form-swap-in" onSubmit={submitRegister} noValidate>
-                <div className="form-group">
-                  <label htmlFor="reg-name">Full Name</label>
-                  <input
-                    id="reg-name"
-                    className="form-input"
-                    type="text"
-                    placeholder="e.g., Riya Sharma"
-                    value={regName}
-                    onChange={(e) => setRegName(e.target.value)}
-                    required
-                    minLength={2}
-                    maxLength={100}
-                    autoComplete="name"
-                  />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="reg-email">Email Address</label>
-                  <input
-                    id="reg-email"
-                    className="form-input"
-                    type="email"
-                    placeholder="you@example.com"
-                    value={regEmail}
-                    onChange={(e) => setRegEmail(e.target.value)}
-                    required
-                    maxLength={120}
-                    autoComplete="email"
-                  />
-                </div>
-                <div className="form-row-2">
+              {portal === 'user' && userMode === 'signup' ? (
+                <form onSubmit={submitRegister} noValidate>
                   <div className="form-group">
-                    <label htmlFor="reg-inst">School / Town</label>
+                    <label htmlFor="reg-name">Full Name</label>
                     <input
-                      id="reg-inst"
+                      id="reg-name"
                       className="form-input"
                       type="text"
-                      placeholder="Institution or Town"
-                      value={regInstitution}
-                      onChange={(e) => setRegInstitution(e.target.value)}
-                      maxLength={120}
-                      autoComplete="organization"
+                      placeholder="e.g., Riya Sharma"
+                      value={regName}
+                      onChange={(e) => setRegName(e.target.value)}
+                      required
+                      minLength={2}
+                      maxLength={100}
+                      autoComplete="name"
                     />
                   </div>
                   <div className="form-group">
-                    <label htmlFor="reg-role">Account Role</label>
-                    <select
-                      id="reg-role"
-                      className="form-input"
-                      value={regRole}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setRegRole(v === '2' || v === '3' || v === '4' || v === '5' ? v : '4');
-                      }}
-                    >
-                      <option value="4">Student</option>
-                      <option value="5">Professor</option>
-                      <option value="3">Community Member</option>
-                      <option value="2">School Coordinator</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="form-group">
-                  <label htmlFor="reg-password">Password (6–72 characters)</label>
-                  <div className="password-wrap">
+                    <label htmlFor="reg-email">Email Address</label>
                     <input
-                      id="reg-password"
+                      id="reg-email"
                       className="form-input"
-                      type={showPwd ? 'text' : 'password'}
-                      placeholder="Create a strong password"
-                      value={regPassword}
-                      onChange={(e) => setRegPassword(e.target.value)}
+                      type="email"
+                      placeholder="you@example.com"
+                      value={regEmail}
+                      onChange={(e) => setRegEmail(e.target.value)}
                       required
-                      minLength={6}
-                      maxLength={72}
-                      autoComplete="new-password"
-                      style={{ paddingRight: 40 }}
+                      maxLength={120}
+                      autoComplete="email"
                     />
-                    <button
-                      type="button"
-                      className="password-toggle"
-                      onClick={() => setShowPwd((v) => !v)}
-                      aria-label={showPwd ? 'Hide password' : 'Show password'}
-                    >
-                      {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
                   </div>
-                  {regPassword.length > 0 && (
-                    <div className="pwd-meter-wrap" aria-live="polite">
-                      <div className="pwd-meter-bars">
-                        {[1, 2, 3, 4].map((seg) => (
-                          <div
-                            key={seg}
-                            className="pwd-meter-seg"
-                            style={{
-                              background:
-                                seg <= pwdStrength.score ? pwdStrength.color : '#e2e8f0',
-                            }}
-                          />
-                        ))}
-                      </div>
-                      <span className="pwd-meter-lbl" style={{ color: pwdStrength.color }}>
-                        {pwdStrength.label}
-                      </span>
+                  <div className="form-row-2">
+                    <div className="form-group">
+                      <label htmlFor="reg-inst">School / Town</label>
+                      <input
+                        id="reg-inst"
+                        className="form-input"
+                        type="text"
+                        placeholder="Institution or Town"
+                        value={regInstitution}
+                        onChange={(e) => setRegInstitution(e.target.value)}
+                        maxLength={120}
+                        autoComplete="organization"
+                      />
                     </div>
-                  )}
-                </div>
-
-                <button
-                  type="submit"
-                  className="btn-primary"
-                  disabled={loading}
-                  style={{ width: '100%', height: 42, marginTop: 6 }}
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 size={16} className="spin" /> Creating Account...
-                    </>
-                  ) : (
-                    'Create Live BookNest Account'
-                  )}
-                </button>
-              </form>
-            ) : (
-              <form key={`signin-${portal}`} className="form-swap-in" onSubmit={submitLogin} noValidate>
-                <div className="form-group">
-                  <label htmlFor="identifier">
-                    {portal === 'admin' ? 'Administrator Name or Email' : 'Registered Email Address'}
-                  </label>
-                  <input
-                    id="identifier"
-                    className="form-input"
-                    type={portal === 'admin' ? 'text' : 'email'}
-                    placeholder={
-                      portal === 'admin'
-                        ? 'Enter admin alias (e.g. admin) or email'
-                        : 'Enter your registered email address'
-                    }
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    required
-                    maxLength={120}
-                    autoComplete={portal === 'admin' ? 'username' : 'email'}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label htmlFor="password">Password</label>
-                  <div className="password-wrap">
-                    <input
-                      id="password"
-                      className="form-input"
-                      type={showPwd ? 'text' : 'password'}
-                      placeholder="Enter your password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                      maxLength={128}
-                      autoComplete="current-password"
-                      style={{ paddingRight: 40 }}
-                    />
-                    <button
-                      type="button"
-                      className="password-toggle"
-                      onClick={() => setShowPwd((v) => !v)}
-                      aria-label={showPwd ? 'Hide password' : 'Show password'}
-                    >
-                      {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
+                    <div className="form-group">
+                      <label htmlFor="reg-role">Account Role</label>
+                      <select
+                        id="reg-role"
+                        className="form-input"
+                        value={regRole}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setRegRole(v === '2' || v === '3' || v === '4' || v === '5' ? v : '4');
+                        }}
+                      >
+                        <option value="4">Student</option>
+                        <option value="5">Professor</option>
+                        <option value="3">Community Member</option>
+                        <option value="2">School Coordinator</option>
+                      </select>
+                    </div>
                   </div>
-                </div>
+                  <div className="form-group">
+                    <label htmlFor="reg-password">Password (6–72 characters)</label>
+                    <div className="password-wrap">
+                      <input
+                        id="reg-password"
+                        className="form-input"
+                        type={showPwd ? 'text' : 'password'}
+                        placeholder="Create a strong password"
+                        value={regPassword}
+                        onChange={(e) => setRegPassword(e.target.value)}
+                        required
+                        minLength={6}
+                        maxLength={72}
+                        autoComplete="new-password"
+                        style={{ paddingRight: 40 }}
+                      />
+                      <button
+                        type="button"
+                        className="password-toggle"
+                        onClick={() => setShowPwd((v) => !v)}
+                        aria-label={showPwd ? 'Hide password' : 'Show password'}
+                      >
+                        {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                    {regPassword.length > 0 && (
+                      <div className="pwd-meter-wrap" aria-live="polite">
+                        <div className="pwd-meter-bars">
+                          {[1, 2, 3, 4].map((seg) => (
+                            <div
+                              key={seg}
+                              className="pwd-meter-seg"
+                              style={{
+                                background:
+                                  seg <= pwdStrength.score ? pwdStrength.color : '#e2e8f0',
+                              }}
+                            />
+                          ))}
+                        </div>
+                        <span className="pwd-meter-lbl" style={{ color: pwdStrength.color }}>
+                          {pwdStrength.label}
+                        </span>
+                      </div>
+                    )}
+                  </div>
 
-                <button
-                  type="submit"
-                  className={`btn-primary ${portal === 'admin' ? 'btn-admin' : ''}`}
-                  disabled={loading}
-                  style={{ width: '100%', height: 42, marginTop: 6 }}
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 size={16} className="spin" /> Authenticating...
-                    </>
-                  ) : portal === 'admin' ? (
-                    'Sign In as Administrator'
-                  ) : (
-                    'Sign In to BookNest'
-                  )}
-                </button>
-              </form>
-            )}
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    disabled={loading}
+                    style={{ width: '100%', height: 42, marginTop: 6 }}
+                  >
+                    {loading ? (
+                      <>
+                        <Loader2 size={16} className="spin" /> Creating Account...
+                      </>
+                    ) : (
+                      'Create Live BookNest Account'
+                    )}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={submitLogin} noValidate>
+                  <div className="form-group">
+                    <label htmlFor="identifier">
+                      {portal === 'admin' ? 'Administrator Name or Email' : 'Registered Email Address'}
+                    </label>
+                    <input
+                      id="identifier"
+                      className="form-input"
+                      type={portal === 'admin' ? 'text' : 'email'}
+                      placeholder={
+                        portal === 'admin'
+                          ? 'Enter admin alias (e.g. admin) or email'
+                          : 'Enter your registered email address'
+                      }
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      required
+                      maxLength={120}
+                      autoComplete={portal === 'admin' ? 'username' : 'email'}
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label htmlFor="password">Password</label>
+                    <div className="password-wrap">
+                      <input
+                        id="password"
+                        className="form-input"
+                        type={showPwd ? 'text' : 'password'}
+                        placeholder="Enter your password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        required
+                        maxLength={128}
+                        autoComplete="current-password"
+                        style={{ paddingRight: 40 }}
+                      />
+                      <button
+                        type="button"
+                        className="password-toggle"
+                        onClick={() => setShowPwd((v) => !v)}
+                        aria-label={showPwd ? 'Hide password' : 'Show password'}
+                      >
+                        {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className={`btn-primary ${portal === 'admin' ? 'btn-admin' : ''}`}
+                    disabled={loading}
+                    style={{ width: '100%', height: 42, marginTop: 6 }}
+                  >
+                    {loading ? (
+                      <>
+                        <Loader2 size={16} className="spin" /> Authenticating...
+                      </>
+                    ) : portal === 'admin' ? (
+                      'Sign In as Administrator'
+                    ) : (
+                      'Sign In to BookNest'
+                    )}
+                  </button>
+                </form>
+              )}
+            </SlidePanel>
 
             <div className="login-card-footer">
               <Lock size={12} />
@@ -708,7 +772,7 @@ export default function LoginPage() {
                 : healthStatus === 'checking'
                   ? 'Checking Supabase Auth status...'
                   : healthStatus === 'misconfigured'
-                    ? 'Supabase Setup Required · Check Environment Keys'
+                    ? healthDetail || 'Supabase Setup Required · Check Environment Keys'
                     : 'Supabase Unreachable · Connection Degraded'}
             </span>
             {healthStatus !== 'healthy' && healthStatus !== 'checking' && (

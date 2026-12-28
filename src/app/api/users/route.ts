@@ -2,7 +2,14 @@ import { NextResponse } from 'next/server';
 import { requireApiAuth } from '@/lib/auth';
 import { ALL_ROLE_TYPES } from '@/lib/db';
 import { createAdminClient, createStatelessClient } from '@/lib/supabase/server';
-import { cleanText, isValidEmail, parseJsonBody } from '@/lib/validation';
+import {
+  cleanText,
+  formatDbError,
+  isValidEmail,
+  parseJsonBody,
+  parseStatusCode,
+  sanitizeUsername,
+} from '@/lib/validation';
 
 export async function GET() {
   const auth = await requireApiAuth(1);
@@ -39,18 +46,15 @@ export async function POST(req: Request) {
   const body = parsed.data;
 
   const name = cleanText(body.name, 100);
-  const username = cleanText(body.username, 50).toLowerCase().replace(/[^a-z0-9._-\s]/g, '');
-  const email =
-    cleanText(body.email, 120).toLowerCase() ||
-    `${username.replace(/\s+/g, '.')}@booknest.app`;
+  const username = sanitizeUsername(body.username, 50);
+  const email = cleanText(body.email, 120).toLowerCase() || `${username}@booknest.app`;
   const institution = cleanText(body.institution || 'Community Hub', 120) || 'Community Hub';
   const password = String(body.password ?? '');
-  const numericType = Number(body.type);
-  const type = (ALL_ROLE_TYPES as readonly number[]).includes(numericType) ? numericType : 3;
+  const type = parseStatusCode(body.type ?? 3, ALL_ROLE_TYPES) ?? 3;
 
   if (name.length < 2 || username.length < 2) {
     return NextResponse.json(
-      { error: 'Full name and username must each be at least 2 characters.' },
+      { error: 'Full name and username must each be at least 2 valid characters.' },
       { status: 400 }
     );
   }
@@ -84,6 +88,13 @@ export async function POST(req: Request) {
       },
     });
     if (error || !data.user) {
+      const msg = error?.message?.toLowerCase() || '';
+      if (msg.includes('already') || msg.includes('exists') || msg.includes('registered')) {
+        return NextResponse.json(
+          { error: 'An account with this email already exists.' },
+          { status: 409 }
+        );
+      }
       return NextResponse.json(
         { error: error?.message || 'Unable to provision Supabase user.' },
         { status: 400 }
@@ -107,6 +118,12 @@ export async function POST(req: Request) {
 
     if (error) {
       const msg = error.message.toLowerCase();
+      if (msg.includes('already') || msg.includes('exists') || msg.includes('registered')) {
+        return NextResponse.json(
+          { error: 'An account with this email already exists.' },
+          { status: 409 }
+        );
+      }
       if (msg.includes('rate limit') || error.status === 429) {
         return NextResponse.json(
           {
@@ -125,7 +142,14 @@ export async function POST(req: Request) {
     needsEmailConfirm = !data.session;
 
     if (type === 1) {
-      await supabase.from('users').update({ type: 1 }).eq('auth_user_id', authUserId);
+      const { error: promoteErr } = await supabase
+        .from('users')
+        .update({ type: 1 })
+        .eq('auth_user_id', authUserId);
+      if (promoteErr) {
+        const mapped = formatDbError(promoteErr, 'Account created, but role update failed.');
+        return NextResponse.json({ error: mapped.message }, { status: mapped.status });
+      }
     }
   }
 

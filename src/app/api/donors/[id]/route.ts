@@ -3,6 +3,7 @@ import { requireApiAuth } from '@/lib/auth';
 import {
   cleanText,
   DONOR_TYPES,
+  formatDbError,
   isValidEmail,
   isValidPhone,
   parseJsonBody,
@@ -35,7 +36,10 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     return NextResponse.json({ error: 'Donor name and address are required.' }, { status: 400 });
   }
   if (!isValidPhone(contact)) {
-    return NextResponse.json({ error: 'Please enter a valid contact phone number (7-15 digits).' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Please enter a valid contact phone number (7-15 digits).' },
+      { status: 400 }
+    );
   }
   if (!isValidEmail(email)) {
     return NextResponse.json({ error: 'Please enter a valid donor email address.' }, { status: 400 });
@@ -47,7 +51,10 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     .eq('id', donorId)
     .select('id');
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  if (error) {
+    const mapped = formatDbError(error, 'Failed to update donor.');
+    return NextResponse.json({ error: mapped.message }, { status: mapped.status });
+  }
   if (!data?.length) return NextResponse.json({ error: 'Donor not found.' }, { status: 404 });
   return NextResponse.json({ ok: true });
 }
@@ -62,7 +69,13 @@ export async function DELETE(_req: Request, context: { params: Promise<{ id: str
   if (!donorId) return NextResponse.json({ error: 'Invalid donor ID.' }, { status: 400 });
 
   const { error, data } = await supabase.from('donors').delete().eq('id', donorId).select('id');
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  if (error) {
+    const mapped = formatDbError(
+      error,
+      'Cannot delete donor because donation records are linked to this donor.'
+    );
+    return NextResponse.json({ error: mapped.message }, { status: mapped.status });
+  }
   if (!data?.length) return NextResponse.json({ error: 'Donor not found.' }, { status: 404 });
   return NextResponse.json({ ok: true });
 }

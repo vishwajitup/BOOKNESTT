@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient, createClient } from '@/lib/supabase/server';
+import { getSupabasePublicEnv } from '@/lib/supabase/env';
 import { cleanText, isValidEmail, parseJsonBody } from '@/lib/validation';
 
 export async function POST(req: Request) {
@@ -44,7 +45,7 @@ export async function POST(req: Request) {
     );
   }
 
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
+  if (!getSupabasePublicEnv()) {
     return NextResponse.json(
       { error: 'Supabase authentication service is not configured.' },
       { status: 503 }

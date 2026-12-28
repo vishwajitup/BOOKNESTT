@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { getSupabasePublicEnv } from '@/lib/supabase/env';
 
 function resolveOrigin(request: Request, requestUrl: URL): string {
   const forwardedHost = request.headers.get('x-forwarded-host');
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
   const code = requestUrl.searchParams.get('code');
   const next = safeNextPath(requestUrl.searchParams.get('next'));
 
-  if (code && process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
+  if (code && getSupabasePublicEnv()) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {

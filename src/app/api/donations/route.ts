@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
 import { requireApiAuth } from '@/lib/auth';
-import { BOOK_CATEGORIES } from '@/lib/db';
+import { BOOK_CATEGORIES, BOOK_CONDITIONS } from '@/lib/db';
 import {
-  BOOK_CONDITIONS,
   cleanText,
+  formatDbError,
   isIsoDate,
   parseJsonBody,
   parsePositiveInt,
   parseQuantity,
+  safeDateSlice,
 } from '@/lib/validation';
 
 export async function GET() {
@@ -15,16 +16,32 @@ export async function GET() {
   if ('errorResponse' in auth) return auth.errorResponse;
   const { supabase } = auth;
 
-  const [{ data: donations, error }, { data: donors }, { data: books }] = await Promise.all([
+  const [
+    { data: donations, error: donationsErr },
+    { data: donors, error: donorsErr },
+    { data: books, error: booksErr },
+  ] = await Promise.all([
     supabase
       .from('donations')
       .select('id, donor_id, book_id, quantity, donation_date, remarks')
-      .order('id', { ascending: false }),
-    supabase.from('donors').select('id, name'),
-    supabase.from('books').select('id, title, author, isbn, category, book_condition'),
+      .order('id', { ascending: false })
+      .range(0, 4999),
+    supabase.from('donors').select('id, name').range(0, 4999),
+    supabase.from('books').select('id, title, author, isbn, category, book_condition').range(0, 4999),
   ]);
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (donationsErr || donorsErr || booksErr) {
+    return NextResponse.json(
+      {
+        error:
+          donationsErr?.message ||
+          donorsErr?.message ||
+          booksErr?.message ||
+          'Failed to load donations.',
+      },
+      { status: 500 }
+    );
+  }
 
   const donorMap = new Map((donors ?? []).map((d) => [Number(d.id), d.name]));
   const bookMap = new Map((books ?? []).map((b) => [Number(b.id), b]));
@@ -42,7 +59,7 @@ export async function GET() {
       category: book?.category ?? '',
       book_condition: book?.book_condition ?? 'Good',
       quantity: Number(dn.quantity),
-      donation_date: String(dn.donation_date ?? '').slice(0, 10),
+      donation_date: safeDateSlice(dn.donation_date),
       remarks: dn.remarks ?? '',
     };
   });
@@ -68,25 +85,86 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Please select a registered donor.' }, { status: 400 });
   }
   if (!quantity) {
-    return NextResponse.json({ error: 'Donation quantity must be between 1 and 500 copies.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Donation quantity must be between 1 and 500 copies.' },
+      { status: 400 }
+    );
   }
   if (!isIsoDate(donationDate)) {
-    return NextResponse.json({ error: 'Please provide a valid donation date (YYYY-MM-DD).' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Please provide a valid donation date (YYYY-MM-DD).' },
+      { status: 400 }
+    );
   }
 
-  const { data: donorRow } = await supabase
+  const { data: donorRow, error: donorFindErr } = await supabase
     .from('donors')
     .select('id')
     .eq('id', donorId)
     .maybeSingle();
 
+  if (donorFindErr) {
+    return NextResponse.json({ error: donorFindErr.message }, { status: 500 });
+  }
   if (!donorRow) {
     return NextResponse.json({ error: 'Selected donor does not exist.' }, { status: 404 });
   }
 
-  let bookId = Number(body.book_id || 0);
+  const hasBookIdField =
+    body.book_id !== undefined &&
+    body.book_id !== null &&
+    String(body.book_id).trim() !== '' &&
+    Number(body.book_id) !== 0;
 
-  if (!bookId) {
+  let bookId = 0;
+  let createdNewBook = false;
+  let prevStock: { total: number; available: number } | null = null;
+
+  if (hasBookIdField) {
+    const parsedBookId = parsePositiveInt(body.book_id);
+    if (!parsedBookId) {
+      return NextResponse.json({ error: 'Invalid existing book selection.' }, { status: 400 });
+    }
+    bookId = parsedBookId;
+
+    const { data: existingBook, error: findErr } = await supabase
+      .from('books')
+      .select('total_copies, available_copies')
+      .eq('id', bookId)
+      .maybeSingle();
+
+    if (findErr) {
+      return NextResponse.json({ error: findErr.message }, { status: 500 });
+    }
+    if (!existingBook) {
+      return NextResponse.json({ error: 'Selected book not found.' }, { status: 404 });
+    }
+
+    const currTotal = Number(existingBook.total_copies);
+    const currAvail = Number(existingBook.available_copies);
+    prevStock = { total: currTotal, available: currAvail };
+
+    const { data: updatedRows, error: stockErr } = await supabase
+      .from('books')
+      .update({
+        total_copies: currTotal + quantity,
+        available_copies: currAvail + quantity,
+      })
+      .eq('id', bookId)
+      .eq('total_copies', currTotal)
+      .eq('available_copies', currAvail)
+      .select('id');
+
+    if (stockErr) {
+      return NextResponse.json({ error: stockErr.message }, { status: 400 });
+    }
+    if (!updatedRows?.length) {
+      return NextResponse.json(
+        { error: 'Book inventory changed concurrently. Please try again.' },
+        { status: 409 }
+      );
+    }
+  } else {
     const title = cleanText(body.title, 150);
     const author = cleanText(body.author, 100);
     const isbn = cleanText(body.isbn, 20);
@@ -123,31 +201,11 @@ export async function POST(req: Request) {
       .single();
 
     if (bookErr || !insertedBook) {
-      return NextResponse.json({ error: bookErr?.message || 'Failed to add book.' }, { status: 400 });
+      const mapped = formatDbError(bookErr, 'Failed to add book.');
+      return NextResponse.json({ error: mapped.message }, { status: mapped.status });
     }
     bookId = Number(insertedBook.id);
-  } else {
-    const { data: existingBook, error: findErr } = await supabase
-      .from('books')
-      .select('total_copies, available_copies')
-      .eq('id', bookId)
-      .maybeSingle();
-
-    if (findErr || !existingBook) {
-      return NextResponse.json({ error: 'Selected book not found.' }, { status: 404 });
-    }
-
-    const { error: stockErr } = await supabase
-      .from('books')
-      .update({
-        total_copies: Number(existingBook.total_copies) + quantity,
-        available_copies: Number(existingBook.available_copies) + quantity,
-      })
-      .eq('id', bookId);
-
-    if (stockErr) {
-      return NextResponse.json({ error: stockErr.message }, { status: 400 });
-    }
+    createdNewBook = true;
   }
 
   const { data: insertedDonation, error: donErr } = await supabase
@@ -164,10 +222,20 @@ export async function POST(req: Request) {
     .single();
 
   if (donErr || !insertedDonation) {
-    return NextResponse.json(
-      { error: donErr?.message || 'Failed to save donation record.' },
-      { status: 400 }
-    );
+    // Roll back book creation or stock increment so inventory stays consistent.
+    if (createdNewBook) {
+      await supabase.from('books').delete().eq('id', bookId);
+    } else if (prevStock) {
+      await supabase
+        .from('books')
+        .update({
+          total_copies: prevStock.total,
+          available_copies: prevStock.available,
+        })
+        .eq('id', bookId);
+    }
+    const mapped = formatDbError(donErr, 'Failed to save donation record.');
+    return NextResponse.json({ error: mapped.message }, { status: mapped.status });
   }
 
   return NextResponse.json({ id: Number(insertedDonation.id), book_id: bookId }, { status: 201 });

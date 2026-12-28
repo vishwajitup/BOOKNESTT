@@ -1,14 +1,20 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { diagnoseSupabasePublicEnv, getSupabaseServiceKey } from '@/lib/supabase/env';
 
 export async function GET() {
-  const configured = Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-  );
+  const diag = diagnoseSupabasePublicEnv();
 
-  if (!configured) {
+  if (!diag.ok) {
     return NextResponse.json(
-      { ok: false, status: 'misconfigured', service: 'BookNest API' },
+      {
+        ok: false,
+        status: 'misconfigured',
+        reason: diag.reason,
+        missing: diag.missing,
+        detail: diag.detail,
+        service: 'BookNest API',
+      },
       { status: 503 }
     );
   }
@@ -37,6 +43,7 @@ export async function GET() {
       status: 'healthy',
       service: 'BookNest API',
       backend: 'Supabase Auth & Postgres',
+      adminKeyConfigured: Boolean(getSupabaseServiceKey()),
       timestamp: new Date().toISOString(),
     });
   } catch {

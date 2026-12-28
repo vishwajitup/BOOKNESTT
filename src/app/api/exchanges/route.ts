@@ -1,21 +1,39 @@
 import { NextResponse } from 'next/server';
 import { requireApiAuth } from '@/lib/auth';
-import { cleanText, isIsoDate, parseJsonBody, parsePositiveInt } from '@/lib/validation';
+import {
+  cleanText,
+  formatDbError,
+  generateRefCode,
+  isIsoDate,
+  parseJsonBody,
+  parsePositiveInt,
+  parseStatusCode,
+  safeDateSlice,
+} from '@/lib/validation';
 
 export async function GET() {
   const auth = await requireApiAuth(5);
   if ('errorResponse' in auth) return auth.errorResponse;
   const { supabase } = auth;
 
-  const [{ data: exchanges, error }, { data: books }] = await Promise.all([
-    supabase
-      .from('book_exchanges')
-      .select('id, exchange_code, offered_book_id, requested_book_id, requester_name, partner_name, status, exchange_date')
-      .order('id', { ascending: false }),
-    supabase.from('books').select('id, title'),
-  ]);
+  const [{ data: exchanges, error: exchangesErr }, { data: books, error: booksErr }] =
+    await Promise.all([
+      supabase
+        .from('book_exchanges')
+        .select(
+          'id, exchange_code, offered_book_id, requested_book_id, requester_name, partner_name, status, exchange_date'
+        )
+        .order('id', { ascending: false })
+        .range(0, 4999),
+      supabase.from('books').select('id, title').range(0, 4999),
+    ]);
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (exchangesErr || booksErr) {
+    return NextResponse.json(
+      { error: exchangesErr?.message || booksErr?.message || 'Failed to load exchanges.' },
+      { status: 500 }
+    );
+  }
 
   const bookMap = new Map((books ?? []).map((b) => [Number(b.id), String(b.title)]));
 
@@ -29,7 +47,7 @@ export async function GET() {
     requester_name: ex.requester_name,
     partner_name: ex.partner_name,
     status: Number(ex.status),
-    exchange_date: String(ex.exchange_date ?? '').slice(0, 10),
+    exchange_date: safeDateSlice(ex.exchange_date),
   }));
 
   return NextResponse.json({ exchanges: formatted });
@@ -48,8 +66,16 @@ export async function POST(req: Request) {
   const requestedBookId = parsePositiveInt(body.requested_book_id);
   const requesterName = cleanText(body.requester_name, 100);
   const partnerName = cleanText(body.partner_name, 100);
-  const rawStatus = body.status !== undefined ? Number(body.status) : 0;
-  const status = user.type <= 2 && [0, 1, 2].includes(rawStatus) ? rawStatus : 0;
+
+  let status = 0;
+  if (body.status !== undefined && user.type <= 2) {
+    const parsedStatus = parseStatusCode(body.status, [0, 1, 2]);
+    if (parsedStatus === null) {
+      return NextResponse.json({ error: 'Invalid exchange status code.' }, { status: 400 });
+    }
+    status = parsedStatus;
+  }
+
   const exchangeDate = cleanText(body.exchange_date || new Date().toISOString().slice(0, 10), 10);
 
   if (!offeredBookId || !requestedBookId || requesterName.length < 2 || partnerName.length < 2) {
@@ -65,13 +91,18 @@ export async function POST(req: Request) {
     );
   }
   if (!isIsoDate(exchangeDate)) {
-    return NextResponse.json({ error: 'Exchange date must be a valid YYYY-MM-DD date.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Exchange date must be a valid YYYY-MM-DD date.' },
+      { status: 400 }
+    );
   }
 
-  const { data: matchedBooks } = await supabase
+  const { data: matchedBooks, error: bookErr } = await supabase
     .from('books')
     .select('id')
     .in('id', [offeredBookId, requestedBookId]);
+
+  if (bookErr) return NextResponse.json({ error: bookErr.message }, { status: 500 });
 
   if ((matchedBooks ?? []).length < 2) {
     return NextResponse.json(
@@ -80,9 +111,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const exchangeCode =
-    cleanText(body.exchange_code, 30) ||
-    `EXC-2026-${String(Math.floor(100 + Math.random() * 900))}`;
+  const exchangeCode = cleanText(body.exchange_code, 30) || generateRefCode('EXC');
 
   const { data: inserted, error } = await supabase
     .from('book_exchanges')
@@ -100,7 +129,8 @@ export async function POST(req: Request) {
     .single();
 
   if (error || !inserted) {
-    return NextResponse.json({ error: error?.message || 'Failed to save exchange.' }, { status: 400 });
+    const mapped = formatDbError(error, 'Failed to save exchange.');
+    return NextResponse.json({ error: mapped.message }, { status: mapped.status });
   }
 
   return NextResponse.json({ id: Number(inserted.id) }, { status: 201 });

@@ -1,30 +1,34 @@
 import { createServerClient } from '@supabase/ssr';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
+import { getSupabasePublicEnv, getSupabaseServiceKey } from './env';
 
 export async function createClient() {
+  const env = getSupabasePublicEnv();
+  if (!env) {
+    throw new Error(
+      'Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY / NEXT_PUBLIC_SUPABASE_ANON_KEY.'
+    );
+  }
+
   const cookieStore = await cookies();
 
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll(cookiesToSet) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) =>
-              cookieStore.set(name, value, options)
-            );
-          } catch {
-            // Ignored when called inside a Server Component; Proxy persists refreshed cookies.
-          }
-        },
+  return createServerClient(env.url, env.anonKey, {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
       },
-    }
-  );
+      setAll(cookiesToSet) {
+        try {
+          cookiesToSet.forEach(({ name, value, options }) =>
+            cookieStore.set(name, value, options)
+          );
+        } catch {
+          // Ignored when called inside a Server Component; Proxy persists refreshed cookies.
+        }
+      },
+    },
+  });
 }
 
 /**
@@ -32,16 +36,19 @@ export async function createClient() {
  * or admin user provisioning so existing session cookies are not overwritten.
  */
 export function createStatelessClient() {
-  return createSupabaseClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-      },
-    }
-  );
+  const env = getSupabasePublicEnv();
+  if (!env) {
+    throw new Error(
+      'Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY / NEXT_PUBLIC_SUPABASE_ANON_KEY.'
+    );
+  }
+
+  return createSupabaseClient(env.url, env.anonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
 }
 
 /**
@@ -49,11 +56,11 @@ export function createStatelessClient() {
  * is configured, allowing unlimited account provisioning via auth.admin.createUser().
  */
 export function createAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const secretKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !secretKey) return null;
+  const env = getSupabasePublicEnv();
+  const secretKey = getSupabaseServiceKey();
+  if (!env || !secretKey) return null;
 
-  return createSupabaseClient(url, secretKey, {
+  return createSupabaseClient(env.url, secretKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,

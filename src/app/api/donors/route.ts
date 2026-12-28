@@ -3,9 +3,11 @@ import { requireApiAuth } from '@/lib/auth';
 import {
   cleanText,
   DONOR_TYPES,
+  formatDbError,
   isValidEmail,
   isValidPhone,
   parseJsonBody,
+  safeDateSlice,
 } from '@/lib/validation';
 
 export async function GET() {
@@ -13,24 +15,31 @@ export async function GET() {
   if ('errorResponse' in auth) return auth.errorResponse;
   const { supabase } = auth;
 
-  const [{ data: donors, error }, { data: donations }] = await Promise.all([
-    supabase
-      .from('donors')
-      .select('id, donor_type, name, address, contact, email, date_created')
-      .order('id', { ascending: false }),
-    supabase.from('donations').select('donor_id, donation_date'),
-  ]);
+  const [{ data: donors, error: donorsErr }, { data: donations, error: donationsErr }] =
+    await Promise.all([
+      supabase
+        .from('donors')
+        .select('id, donor_type, name, address, contact, email, date_created')
+        .order('id', { ascending: false })
+        .range(0, 4999),
+      supabase.from('donations').select('donor_id, donation_date').range(0, 4999),
+    ]);
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  if (donorsErr || donationsErr) {
+    return NextResponse.json(
+      { error: donorsErr?.message || donationsErr?.message || 'Failed to load donors.' },
+      { status: 500 }
+    );
   }
 
   const lastDonationMap = new Map<number, string>();
+  const countMap = new Map<number, number>();
   for (const dn of donations ?? []) {
     const id = Number(dn.donor_id);
-    const dt = String(dn.donation_date ?? '').slice(0, 10);
+    const dt = safeDateSlice(dn.donation_date);
+    countMap.set(id, (countMap.get(id) ?? 0) + 1);
     const prev = lastDonationMap.get(id);
-    if (!prev || dt > prev) {
+    if (dt && (!prev || dt > prev)) {
       lastDonationMap.set(id, dt);
     }
   }
@@ -42,8 +51,9 @@ export async function GET() {
     address: d.address,
     contact: d.contact,
     email: d.email,
-    date_created: String(d.date_created ?? '').slice(0, 10),
+    date_created: safeDateSlice(d.date_created),
     previous_donation: lastDonationMap.get(Number(d.id)) ?? null,
+    donation_count: countMap.get(Number(d.id)) ?? 0,
   }));
 
   return NextResponse.json({ donors: formatted });
@@ -71,7 +81,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Donor name and address are required.' }, { status: 400 });
   }
   if (!isValidPhone(contact)) {
-    return NextResponse.json({ error: 'Please enter a valid contact phone number (7-15 digits).' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Please enter a valid contact phone number (7-15 digits).' },
+      { status: 400 }
+    );
   }
   if (!isValidEmail(email)) {
     return NextResponse.json({ error: 'Please enter a valid donor email address.' }, { status: 400 });
@@ -92,7 +105,8 @@ export async function POST(req: Request) {
     .single();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    const mapped = formatDbError(error, 'Failed to register donor.');
+    return NextResponse.json({ error: mapped.message }, { status: mapped.status });
   }
 
   return NextResponse.json(
@@ -100,7 +114,7 @@ export async function POST(req: Request) {
       donor: {
         ...data,
         id: Number(data.id),
-        date_created: String(data.date_created ?? today).slice(0, 10),
+        date_created: safeDateSlice(data.date_created, today),
       },
     },
     { status: 201 }

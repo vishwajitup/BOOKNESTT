@@ -10,6 +10,7 @@ import { X } from 'lucide-react';
 export default function AnimatedModal({
   open,
   title,
+  subtitle,
   onClose,
   busy = false,
   maxWidth = 520,
@@ -17,6 +18,7 @@ export default function AnimatedModal({
 }: {
   open: boolean;
   title: string;
+  subtitle?: string;
   onClose: () => void;
   busy?: boolean;
   maxWidth?: number;
@@ -57,7 +59,12 @@ export default function AnimatedModal({
     >
       <div className="modal-card" style={{ maxWidth }}>
         <div className="modal-header">
-          <h3 id={titleId}>{title}</h3>
+          <div>
+            <h3 id={titleId}>{title}</h3>
+            {subtitle && (
+              <p style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{subtitle}</p>
+            )}
+          </div>
           <button
             type="button"
             className="modal-close-btn"
