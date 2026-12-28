@@ -21,6 +21,8 @@ import {
   Sparkles,
   Layers,
   Zap,
+  Smartphone,
+  Download,
 } from 'lucide-react';
 import { SlidePanel, SlideTabs, SwipeDeck } from '@/components/SwipeMotion';
 
@@ -804,6 +806,32 @@ export default function LoginPage() {
               </button>
             )}
           </div>
+
+          <a
+            href="/BookNest.apk"
+            download="BookNest.apk"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              width: '100%',
+              marginTop: 10,
+              padding: '10px 14px',
+              borderRadius: 999,
+              background: 'rgba(20, 184, 166, 0.14)',
+              border: '1px solid rgba(45, 212, 191, 0.35)',
+              color: '#ccfbf1',
+              fontSize: 12.5,
+              fontWeight: 600,
+              textDecoration: 'none',
+              backdropFilter: 'blur(10px)',
+            }}
+          >
+            <Smartphone size={14} />
+            <span>Download BookNest Android App (.apk)</span>
+            <Download size={13} style={{ marginLeft: 'auto', opacity: 0.85 }} />
+          </a>
         </div>
       </div>
     </>

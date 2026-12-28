@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.BookNest" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">@color/booknest_teal</item>
+        <item name="colorPrimaryDark">@color/booknest_navy</item>
+        <item name="colorAccent">@color/booknest_teal</item>
+        <item name="android:windowBackground">@color/booknest_navy</item>
+    </style>
+</resources>
