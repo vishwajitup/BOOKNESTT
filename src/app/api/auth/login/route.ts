@@ -11,7 +11,10 @@ const DEFAULT_ADMIN_EMAIL = (
 const ADMIN_ALIASES: Record<string, string> = {
   'vishwajit patil': 'vishwajit.patil@booknest.app',
   'vishwajit.patil': 'vishwajit.patil@booknest.app',
-  vishwajit: 'vishwajit.patil@booknest.app',
+  vishwajitpatil: 'vishwajitpatil@booknest.app',
+  vishwajit: 'vishwajitpatil@booknest.app',
+  mithunmk: 'mithunmk@booknest.app',
+  mithun: 'mithunmk@booknest.app',
   admin: DEFAULT_ADMIN_EMAIL,
 };
 
