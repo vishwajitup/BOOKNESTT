@@ -21,7 +21,8 @@ import type { SessionUser } from '@/lib/auth';
 import { DashboardSkeleton } from './LoadingSkeleton';
 import AnimatedNumber from './AnimatedNumber';
 import { useToast } from './ToastProvider';
-import { SlideDrawer, SlidePanel, SlideTabs, SwipeDeck } from './SwipeMotion';
+import { ScrollReveal, SlideDrawer, SlidePanel, SlideTabs, SwipeDeck } from './SwipeMotion';
+import { AvailabilityDonut, CategoryBarChart } from './DataVisuals';
 
 const CAT_COLORS: Record<string, { fg: string; bg: string }> = {
   Textbooks: { fg: '#0284c7', bg: '#e0f2fe' },
@@ -173,6 +174,7 @@ export default function DashboardClient({ user }: { user: SessionUser }) {
     ? wf.pendingBorrows + wf.issuedBorrows + wf.overdueBorrows + wf.returnedBorrows
     : 0;
   const recentBooks = data.recentBooks ?? [];
+  const summary = data.catalogSummary;
 
   return (
     <div className="panel fade-in">
@@ -182,11 +184,15 @@ export default function DashboardClient({ user }: { user: SessionUser }) {
             <img src="/booknest-logo.png" alt="BookNest Logo" />
           </div>
           <div>
+            <div className="hero-eyebrow">
+              <Sparkles size={12} />
+              <span>BookNest Live Hub · Supabase Connected</span>
+            </div>
             <h1>Welcome back to BookNest, {user.name}!</h1>
             <p>
               Digital Public Library &amp; Book Exchange System
-              {data.catalogSummary
-                ? ` · ${data.catalogSummary.availableCopies.toLocaleString()} of ${data.catalogSummary.totalCopies.toLocaleString()} copies ready across ${data.catalogSummary.totalTitles} titles`
+              {summary
+                ? ` · ${summary.availableCopies.toLocaleString()} of ${summary.totalCopies.toLocaleString()} copies ready across ${summary.totalTitles} titles`
                 : ' — Community & School Hub'}
             </p>
           </div>
@@ -215,341 +221,368 @@ export default function DashboardClient({ user }: { user: SessionUser }) {
       </div>
 
       {/* Category Browse: Interactive Slide Deck vs 8-Card Grid */}
-      <div className="dashboard-section-block">
-        <div className="sec-title" style={{ flexWrap: 'wrap', gap: 10 }}>
-          <div>
-            <span>Available Books per Category</span>
-            <div style={{ fontSize: 12, fontWeight: 500, color: '#64748b', marginTop: 2 }}>
-              Swipe cards or click any category to explore the live catalog
+      <ScrollReveal direction="up" delay={0}>
+        <div className="dashboard-section-block">
+          <div className="sec-title" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <span>Available Books per Category</span>
+              <div style={{ fontSize: 12, fontWeight: 500, color: '#64748b', marginTop: 2 }}>
+                Swipe cards or click any category to explore the live catalog
+              </div>
             </div>
+            <SlideTabs
+              ariaLabel="Category layout mode"
+              variant="navy"
+              activeId={catView}
+              onChange={(next, dir) => {
+                setCatSlideDir(dir);
+                setCatView(next);
+              }}
+              tabs={[
+                { id: 'deck', label: 'Swipe Slides', icon: <SlidersHorizontal size={13} /> },
+                { id: 'grid', label: 'All 8 Grid', icon: <LayoutGrid size={13} /> },
+              ]}
+            />
           </div>
-          <SlideTabs
-            ariaLabel="Category layout mode"
-            variant="navy"
-            activeId={catView}
-            onChange={(next, dir) => {
-              setCatSlideDir(dir);
-              setCatView(next);
+
+          <SlidePanel
+            slideKey={catView}
+            direction={catSlideDir}
+            onSwipeLeft={() => {
+              if (catView === 'deck') {
+                setCatSlideDir(1);
+                setCatView('grid');
+              }
             }}
-            tabs={[
-              { id: 'deck', label: 'Swipe Slides', icon: <SlidersHorizontal size={13} /> },
-              { id: 'grid', label: 'All 8 Grid', icon: <LayoutGrid size={13} /> },
-            ]}
+            onSwipeRight={() => {
+              if (catView === 'grid') {
+                setCatSlideDir(-1);
+                setCatView('deck');
+              }
+            }}
+          >
+            {catView === 'deck' ? (
+              <SwipeDeck
+                items={data.categories}
+                keyExtractor={(c) => c.name}
+                slidesPerView={{ mobile: 1, tablet: 2, desktop: 4 }}
+                gap={14}
+                renderItem={(cat) => {
+                  const palette = CAT_COLORS[cat.name] || { fg: '#0e9aa7', bg: '#e6f6f8' };
+                  const sharePct =
+                    totalCatCopies > 0
+                      ? Math.min(100, Math.round((cat.count / totalCatCopies) * 100))
+                      : 0;
+                  return (
+                    <Link
+                      href={`/donations?tab=catalog&category=${encodeURIComponent(cat.name)}`}
+                      className="cat-card"
+                      style={{
+                        borderTop: `3px solid ${palette.fg}`,
+                        height: '100%',
+                      }}
+                    >
+                      <div className="card-top">
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                          <div className="card-val">
+                            <AnimatedNumber value={cat.count} />
+                          </div>
+                          <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
+                            copies
+                          </span>
+                        </div>
+                        <div className="icon-badge" style={{ background: palette.bg }}>
+                          <Book size={19} color={palette.fg} />
+                        </div>
+                      </div>
+                      <div
+                        className="card-lbl"
+                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                      >
+                        <span>{cat.name}</span>
+                        <ArrowUpRight size={14} className="cat-arrow" color={palette.fg} />
+                      </div>
+                      <div className="book-stock-bar" title={`${sharePct}% of available catalog`}>
+                        <div
+                          className="book-stock-fill"
+                          style={{
+                            width: `${cat.count > 0 ? Math.max(8, sharePct) : 0}%`,
+                            background: palette.fg,
+                          }}
+                        />
+                      </div>
+                    </Link>
+                  );
+                }}
+              />
+            ) : (
+              <div className="grid-4" style={{ marginBottom: 0 }}>
+                {data.categories.map((cat, idx) => {
+                  const palette = CAT_COLORS[cat.name] || { fg: '#0e9aa7', bg: '#e6f6f8' };
+                  return (
+                    <Link
+                      key={cat.name}
+                      href={`/donations?tab=catalog&category=${encodeURIComponent(cat.name)}`}
+                      className="cat-card stagger-card"
+                      style={{
+                        borderTop: `3px solid ${palette.fg}`,
+                        ['--stagger' as string]: idx,
+                      }}
+                    >
+                      <div className="card-top">
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                          <div className="card-val">
+                            <AnimatedNumber value={cat.count} />
+                          </div>
+                          <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
+                            copies
+                          </span>
+                        </div>
+                        <div className="icon-badge" style={{ background: palette.bg }}>
+                          <Book size={19} color={palette.fg} />
+                        </div>
+                      </div>
+                      <div
+                        className="card-lbl"
+                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                      >
+                        <span>{cat.name}</span>
+                        <ArrowUpRight size={14} className="cat-arrow" color={palette.fg} />
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </SlidePanel>
+        </div>
+      </ScrollReveal>
+
+      {/* Dynamic Analytics & Visualizations Row */}
+      <ScrollReveal direction="up" delay={1}>
+        <div className="grid-2-analytics">
+          <CategoryBarChart categories={data.categories} palette={CAT_COLORS} />
+          <AvailabilityDonut
+            totalTitles={summary?.totalTitles ?? recentBooks.length}
+            totalCopies={summary?.totalCopies ?? totalCatCopies}
+            availableCopies={summary?.availableCopies ?? totalCatCopies}
+            issuedCopies={summary?.issuedCopies ?? 0}
+            lowStockCount={summary?.lowStockCount ?? 0}
           />
         </div>
+      </ScrollReveal>
 
-        <SlidePanel
-          slideKey={catView}
-          direction={catSlideDir}
-          onSwipeLeft={() => {
-            if (catView === 'deck') {
-              setCatSlideDir(1);
-              setCatView('grid');
-            }
-          }}
-          onSwipeRight={() => {
-            if (catView === 'grid') {
-              setCatSlideDir(-1);
-              setCatView('deck');
-            }
-          }}
-        >
-          {catView === 'deck' ? (
-            <SwipeDeck
-              items={data.categories}
-              keyExtractor={(c) => c.name}
-              slidesPerView={{ mobile: 1, tablet: 2, desktop: 4 }}
-              gap={14}
-              renderItem={(cat) => {
-                const palette = CAT_COLORS[cat.name] || { fg: '#0e9aa7', bg: '#e6f6f8' };
-                const sharePct =
-                  totalCatCopies > 0 ? Math.min(100, Math.round((cat.count / totalCatCopies) * 100)) : 0;
-                return (
-                  <Link
-                    href={`/donations?tab=catalog&category=${encodeURIComponent(cat.name)}`}
-                    className="cat-card"
-                    style={{
-                      borderTop: `3px solid ${palette.fg}`,
-                      height: '100%',
-                    }}
-                  >
-                    <div className="card-top">
-                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-                        <div className="card-val">
-                          <AnimatedNumber value={cat.count} />
-                        </div>
-                        <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
-                          copies
-                        </span>
-                      </div>
-                      <div className="icon-badge" style={{ background: palette.bg }}>
-                        <Book size={19} color={palette.fg} />
-                      </div>
-                    </div>
-                    <div
-                      className="card-lbl"
-                      style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                    >
-                      <span>{cat.name}</span>
-                      <ArrowUpRight size={14} className="cat-arrow" color={palette.fg} />
-                    </div>
-                    <div className="book-stock-bar" title={`${sharePct}% of available catalog`}>
-                      <div
-                        className="book-stock-fill"
-                        style={{
-                          width: `${cat.count > 0 ? Math.max(8, sharePct) : 0}%`,
-                          background: palette.fg,
-                        }}
-                      />
-                    </div>
-                  </Link>
-                );
-              }}
-            />
-          ) : (
-            <div className="grid-4" style={{ marginBottom: 0 }}>
-              {data.categories.map((cat, idx) => {
-                const palette = CAT_COLORS[cat.name] || { fg: '#0e9aa7', bg: '#e6f6f8' };
-                return (
-                  <Link
-                    key={cat.name}
-                    href={`/donations?tab=catalog&category=${encodeURIComponent(cat.name)}`}
-                    className="cat-card stagger-card"
-                    style={{
-                      borderTop: `3px solid ${palette.fg}`,
-                      ['--stagger' as string]: idx,
-                    }}
-                  >
-                    <div className="card-top">
-                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-                        <div className="card-val">
-                          <AnimatedNumber value={cat.count} />
-                        </div>
-                        <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
-                          copies
-                        </span>
-                      </div>
-                      <div className="icon-badge" style={{ background: palette.bg }}>
-                        <Book size={19} color={palette.fg} />
-                      </div>
-                    </div>
-                    <div
-                      className="card-lbl"
-                      style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                    >
-                      <span>{cat.name}</span>
-                      <ArrowUpRight size={14} className="cat-arrow" color={palette.fg} />
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          )}
-        </SlidePanel>
-      </div>
-
-      {/* KPIs */}
-      <h2 className="sec-title">Community Activity Overview</h2>
-      <div className="grid-4">
-        {kpiCards.map((kpi, idx) => (
-          <Link
-            key={kpi.label}
-            href={kpi.href}
-            className="kpi-card stagger-card"
-            style={{ ['--stagger' as string]: idx + 2 }}
-          >
-            <div className="card-top">
-              <div className="card-val">
-                <AnimatedNumber value={kpi.value} />
+      {/* Community KPIs */}
+      <ScrollReveal direction="up" delay={1}>
+        <h2 className="sec-title">Community Activity Overview</h2>
+        <div className="grid-4">
+          {kpiCards.map((kpi, idx) => (
+            <Link
+              key={kpi.label}
+              href={kpi.href}
+              className="kpi-card stagger-card"
+              style={{ ['--stagger' as string]: idx }}
+            >
+              <div className="card-top">
+                <div className="card-val">
+                  <AnimatedNumber value={kpi.value} />
+                </div>
+                <div className="icon-badge" style={{ background: kpi.bg }}>
+                  {kpi.icon}
+                </div>
               </div>
-              <div className="icon-badge" style={{ background: kpi.bg }}>
-                {kpi.icon}
+              <div
+                className="card-lbl"
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+              >
+                <span>{kpi.label}</span>
+                <ArrowUpRight size={14} className="cat-arrow" color="#0e9aa7" />
               </div>
-            </div>
-            <div className="card-lbl" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>{kpi.label}</span>
-              <ArrowUpRight size={14} className="cat-arrow" color="#0e9aa7" />
-            </div>
-            <div className="kpi-sub">{kpi.sub}</div>
-          </Link>
-        ))}
-      </div>
+              <div className="kpi-sub">{kpi.sub}</div>
+            </Link>
+          ))}
+        </div>
+      </ScrollReveal>
 
       {/* Circulation & Exchange Pipeline */}
       {wf && (
-        <div className="dashboard-section-block">
-          <div className="pipeline-card">
-            <div className="sec-title" style={{ marginBottom: 4 }}>
-              <span>Live Circulation &amp; Exchange Pipeline</span>
-              <Link
-                href="/borrow"
-                style={{ fontSize: 12.5, fontWeight: 700, color: '#0e9aa7' }}
-              >
-                Manage Circulation →
-              </Link>
-            </div>
-            <div className="pipeline-bar" role="img" aria-label="Borrowing status distribution">
-              {borrowTotal > 0 ? (
-                <>
-                  <div
-                    className="pipeline-seg"
-                    style={{
-                      width: `${(wf.pendingBorrows / borrowTotal) * 100}%`,
-                      background: '#d97706',
-                    }}
-                    title={`Pending: ${wf.pendingBorrows}`}
-                  />
-                  <div
-                    className="pipeline-seg"
-                    style={{
-                      width: `${(wf.issuedBorrows / borrowTotal) * 100}%`,
-                      background: '#0284c7',
-                    }}
-                    title={`Issued: ${wf.issuedBorrows}`}
-                  />
-                  <div
-                    className="pipeline-seg"
-                    style={{
-                      width: `${(wf.overdueBorrows / borrowTotal) * 100}%`,
-                      background: '#dc2626',
-                    }}
-                    title={`Overdue: ${wf.overdueBorrows}`}
-                  />
-                  <div
-                    className="pipeline-seg"
-                    style={{
-                      width: `${(wf.returnedBorrows / borrowTotal) * 100}%`,
-                      background: '#16a34a',
-                    }}
-                    title={`Returned: ${wf.returnedBorrows}`}
-                  />
-                </>
-              ) : (
-                <div className="pipeline-seg" style={{ width: '100%', background: '#e2e8f0' }} />
-              )}
-            </div>
-            <div className="pipeline-legend">
-              <span>
-                <span className="pipeline-dot" style={{ background: '#d97706' }} />
-                Pending Borrows: <strong>{wf.pendingBorrows}</strong>
-              </span>
-              <span>
-                <span className="pipeline-dot" style={{ background: '#0284c7' }} />
-                Issued: <strong>{wf.issuedBorrows}</strong>
-              </span>
-              <span>
-                <span className="pipeline-dot" style={{ background: '#dc2626' }} />
-                Overdue: <strong>{wf.overdueBorrows}</strong>
-              </span>
-              <span>
-                <span className="pipeline-dot" style={{ background: '#16a34a' }} />
-                Returned: <strong>{wf.returnedBorrows}</strong>
-              </span>
-              <span style={{ marginLeft: 'auto', color: '#0f2744' }}>
-                Exchanges: <strong>{wf.proposedExchanges}</strong> proposed ·{' '}
-                <strong>{wf.completedExchanges}</strong> completed
-              </span>
+        <ScrollReveal direction="up" delay={1}>
+          <div className="dashboard-section-block">
+            <div className="pipeline-card">
+              <div className="sec-title" style={{ marginBottom: 4 }}>
+                <span>Live Circulation &amp; Exchange Pipeline</span>
+                <Link
+                  href="/borrow"
+                  style={{ fontSize: 12.5, fontWeight: 700, color: '#0e9aa7' }}
+                >
+                  Manage Circulation →
+                </Link>
+              </div>
+              <div className="pipeline-bar" role="img" aria-label="Borrowing status distribution">
+                {borrowTotal > 0 ? (
+                  <>
+                    <div
+                      className="pipeline-seg"
+                      style={{
+                        width: `${(wf.pendingBorrows / borrowTotal) * 100}%`,
+                        background: '#d97706',
+                      }}
+                      title={`Pending: ${wf.pendingBorrows}`}
+                    />
+                    <div
+                      className="pipeline-seg"
+                      style={{
+                        width: `${(wf.issuedBorrows / borrowTotal) * 100}%`,
+                        background: '#0284c7',
+                      }}
+                      title={`Issued: ${wf.issuedBorrows}`}
+                    />
+                    <div
+                      className="pipeline-seg"
+                      style={{
+                        width: `${(wf.overdueBorrows / borrowTotal) * 100}%`,
+                        background: '#dc2626',
+                      }}
+                      title={`Overdue: ${wf.overdueBorrows}`}
+                    />
+                    <div
+                      className="pipeline-seg"
+                      style={{
+                        width: `${(wf.returnedBorrows / borrowTotal) * 100}%`,
+                        background: '#16a34a',
+                      }}
+                      title={`Returned: ${wf.returnedBorrows}`}
+                    />
+                  </>
+                ) : (
+                  <div className="pipeline-seg" style={{ width: '100%', background: '#e2e8f0' }} />
+                )}
+              </div>
+              <div className="pipeline-legend">
+                <span>
+                  <span className="pipeline-dot" style={{ background: '#d97706' }} />
+                  Pending Borrows: <strong>{wf.pendingBorrows}</strong>
+                </span>
+                <span>
+                  <span className="pipeline-dot" style={{ background: '#0284c7' }} />
+                  Issued: <strong>{wf.issuedBorrows}</strong>
+                </span>
+                <span>
+                  <span className="pipeline-dot" style={{ background: '#dc2626' }} />
+                  Overdue: <strong>{wf.overdueBorrows}</strong>
+                </span>
+                <span>
+                  <span className="pipeline-dot" style={{ background: '#16a34a' }} />
+                  Returned: <strong>{wf.returnedBorrows}</strong>
+                </span>
+                <span style={{ marginLeft: 'auto', color: '#0f2744' }}>
+                  Exchanges: <strong>{wf.proposedExchanges}</strong> proposed ·{' '}
+                  <strong>{wf.completedExchanges}</strong> completed
+                </span>
+              </div>
             </div>
           </div>
-        </div>
+        </ScrollReveal>
       )}
 
       {/* Recently Added Books Swipe Showcase */}
       {recentBooks.length > 0 && (
-        <SwipeDeck
-          title="Recently Added Books Showcase"
-          subtitle="Drag or swipe horizontally to preview latest catalog additions, or tap any title to inspect"
-          items={recentBooks}
-          keyExtractor={(b) => b.id}
-          slidesPerView={{ mobile: 1, tablet: 2, desktop: 3 }}
-          gap={14}
-          headerRight={
-            <Link
-              href="/donations?tab=catalog"
-              className="btn-secondary"
-              style={{ fontSize: 12, padding: '6px 12px' }}
-            >
-              View Full Catalog →
-            </Link>
-          }
-          renderItem={(b) => {
-            const palette = CAT_COLORS[b.category] || { fg: '#0e9aa7', bg: '#e6f6f8' };
-            const availPct =
-              b.total_copies > 0
-                ? Math.round((b.available_copies / b.total_copies) * 100)
-                : 0;
-            return (
-              <div className="book-spotlight-card">
-                <div>
+        <ScrollReveal direction="up" delay={1}>
+          <SwipeDeck
+            title="Recently Added Books Showcase"
+            subtitle="Drag or swipe horizontally to preview latest catalog additions, or tap any title to inspect"
+            items={recentBooks}
+            keyExtractor={(b) => b.id}
+            slidesPerView={{ mobile: 1, tablet: 2, desktop: 3 }}
+            gap={14}
+            headerRight={
+              <Link
+                href="/donations?tab=catalog"
+                className="btn-secondary"
+                style={{ fontSize: 12, padding: '6px 12px' }}
+              >
+                View Full Catalog →
+              </Link>
+            }
+            renderItem={(b) => {
+              const palette = CAT_COLORS[b.category] || { fg: '#0e9aa7', bg: '#e6f6f8' };
+              const availPct =
+                b.total_copies > 0
+                  ? Math.round((b.available_copies / b.total_copies) * 100)
+                  : 0;
+              return (
+                <div className="book-spotlight-card">
+                  <div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                        marginBottom: 8,
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 800,
+                          padding: '3px 9px',
+                          borderRadius: 999,
+                          background: palette.bg,
+                          color: palette.fg,
+                        }}
+                      >
+                        {b.category}
+                      </span>
+                      <span
+                        className={`badge ${b.available_copies > 0 ? 'badge-green' : 'badge-red'}`}
+                        style={{ fontSize: 11 }}
+                      >
+                        {b.available_copies} / {b.total_copies} avail
+                      </span>
+                    </div>
+                    <div className="record-card-title">{b.title}</div>
+                    <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
+                      by {b.author} · {b.book_condition}
+                    </div>
+                    <div className="book-stock-bar">
+                      <div
+                        className="book-stock-fill"
+                        style={{
+                          width: `${availPct}%`,
+                          background: b.available_copies > 0 ? '#16a34a' : '#dc2626',
+                        }}
+                      />
+                    </div>
+                  </div>
+
                   <div
                     style={{
                       display: 'flex',
-                      justifyContent: 'space-between',
                       alignItems: 'center',
+                      justifyContent: 'space-between',
                       gap: 8,
-                      marginBottom: 8,
+                      paddingTop: 6,
+                      borderTop: '1px solid #f1f5f9',
                     }}
                   >
-                    <span
-                      style={{
-                        fontSize: 11,
-                        fontWeight: 800,
-                        padding: '3px 9px',
-                        borderRadius: 999,
-                        background: palette.bg,
-                        color: palette.fg,
-                      }}
-                    >
-                      {b.category}
+                    <span style={{ fontSize: 11.5, color: '#94a3b8' }}>
+                      {b.date_added ? `Added ${b.date_added}` : 'Library Catalog'}
                     </span>
-                    <span
-                      className={`badge ${b.available_copies > 0 ? 'badge-green' : 'badge-red'}`}
-                      style={{ fontSize: 11 }}
+                    <button
+                      type="button"
+                      className="btn-sm btn-edit"
+                      style={{ marginRight: 0 }}
+                      onClick={() => setSelectedBook(b)}
                     >
-                      {b.available_copies} / {b.total_copies} avail
-                    </span>
-                  </div>
-                  <div className="record-card-title">{b.title}</div>
-                  <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
-                    by {b.author} · {b.book_condition}
-                  </div>
-                  <div className="book-stock-bar">
-                    <div
-                      className="book-stock-fill"
-                      style={{
-                        width: `${availPct}%`,
-                        background: b.available_copies > 0 ? '#16a34a' : '#dc2626',
-                      }}
-                    />
+                      Inspect →
+                    </button>
                   </div>
                 </div>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    paddingTop: 6,
-                    borderTop: '1px solid #f1f5f9',
-                  }}
-                >
-                  <span style={{ fontSize: 11.5, color: '#94a3b8' }}>
-                    {b.date_added ? `Added ${b.date_added}` : 'Library Catalog'}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn-sm btn-edit"
-                    style={{ marginRight: 0 }}
-                    onClick={() => setSelectedBook(b)}
-                  >
-                    Inspect →
-                  </button>
-                </div>
-              </div>
-            );
-          }}
-        />
+              );
+            }}
+          />
+        </ScrollReveal>
       )}
 
       <SlideDrawer
@@ -572,7 +605,10 @@ export default function DashboardClient({ user }: { user: SessionUser }) {
               </div>
               <div className="drawer-kv-box">
                 <div className="drawer-kv-label">Available Copies</div>
-                <div className="drawer-kv-val" style={{ color: selectedBook.available_copies > 0 ? '#15803d' : '#dc2626' }}>
+                <div
+                  className="drawer-kv-val"
+                  style={{ color: selectedBook.available_copies > 0 ? '#15803d' : '#dc2626' }}
+                >
                   {selectedBook.available_copies} of {selectedBook.total_copies}
                 </div>
               </div>
@@ -583,7 +619,7 @@ export default function DashboardClient({ user }: { user: SessionUser }) {
             </div>
 
             <div className="pipeline-card">
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#132a46', marginBottom: 6 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f2744', marginBottom: 6 }}>
                 <Sparkles size={13} style={{ display: 'inline', marginRight: 5, color: '#0e9aa7' }} />
                 Quick Circulation Actions
               </div>

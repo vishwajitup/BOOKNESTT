@@ -7,6 +7,7 @@ import { TableTopControls, TablePagination } from './DataTableControls';
 import { TableSkeleton } from './LoadingSkeleton';
 import { ConfirmModal, FeedbackBanner } from './ConfirmDialog';
 import AnimatedModal from './Modal';
+import AnimatedNumber from './AnimatedNumber';
 import { useToast } from './ToastProvider';
 import { SlideDrawer, SlidePanel, SlideTabs, SwipeActionCard } from './SwipeMotion';
 
@@ -279,6 +280,37 @@ export default function BorrowClient({ user }: { user: SessionUser }) {
           </button>
         </div>
       </div>
+
+      {!loading && (
+        <div className="workspace-summary-strip">
+          {[
+            { id: 'all' as StatusFilter, label: 'Total Requests', val: counts.all, badge: 'badge-slate' },
+            { id: '0' as StatusFilter, label: 'Pending Approval', val: counts['0'], badge: 'badge-amber' },
+            { id: '1' as StatusFilter, label: 'Currently Issued', val: counts['1'], badge: 'badge-blue' },
+            { id: '3' as StatusFilter, label: 'Overdue', val: counts['3'], badge: 'badge-red' },
+            { id: '2' as StatusFilter, label: 'Returned', val: counts['2'], badge: 'badge-green' },
+          ].map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              className={`summary-pill-card ${statusFilter === pill.id ? 'is-active' : ''}`}
+              onClick={() => {
+                setFilterDir(1);
+                setStatusFilter(pill.id);
+                setPage(1);
+              }}
+            >
+              <div>
+                <div className="summary-pill-label">{pill.label}</div>
+                <div className="summary-pill-val">
+                  <AnimatedNumber value={pill.val} />
+                </div>
+              </div>
+              <span className={`badge ${pill.badge}`}>{pill.id === 'all' ? 'All' : pill.label.split(' ')[0]}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <div style={{ marginBottom: 14 }}>
         <SlideTabs

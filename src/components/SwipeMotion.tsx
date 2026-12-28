@@ -753,3 +753,110 @@ export function SwipeActionCard({
     </div>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/*  6. ScrollProgressBar & ScrollReveal: Scroll-Based Effects                 */
+/* -------------------------------------------------------------------------- */
+
+export function ScrollProgressBar() {
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    let rafId = 0;
+
+    function update() {
+      rafId = 0;
+      const doc = document.documentElement;
+      const scrollTop = window.scrollY || doc.scrollTop || 0;
+      const scrollHeight = doc.scrollHeight - window.innerHeight;
+      const next = scrollHeight > 24 ? Math.min(1, Math.max(0, scrollTop / scrollHeight)) : 0;
+      setProgress(next);
+    }
+
+    function onScroll() {
+      if (rafId) return;
+      rafId = requestAnimationFrame(update);
+    }
+
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, []);
+
+  if (progress <= 0.01) return null;
+
+  return (
+    <div className="scroll-progress-track" aria-hidden="true">
+      <div
+        className="scroll-progress-fill"
+        style={{ transform: `scaleX(${progress})` }}
+      />
+    </div>
+  );
+}
+
+export function ScrollReveal({
+  direction = 'up',
+  delay = 0,
+  className = '',
+  children,
+}: {
+  direction?: 'up' | 'left' | 'right' | 'scale';
+  delay?: number;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+
+    if (
+      typeof window === 'undefined' ||
+      typeof IntersectionObserver === 'undefined' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      setVisible(true);
+      return;
+    }
+
+    const rect = el.getBoundingClientRect();
+    if (rect.top < window.innerHeight * 0.96) {
+      setVisible(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setVisible(true);
+            observer.disconnect();
+            break;
+          }
+        }
+      },
+      { threshold: 0.08, rootMargin: '0px 0px -24px 0px' }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      className={`scroll-reveal scroll-reveal-${direction} ${visible ? 'is-visible' : ''} ${className}`}
+      style={{ ['--reveal-delay' as string]: delay }}
+    >
+      {children}
+    </div>
+  );
+}

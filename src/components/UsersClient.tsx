@@ -7,6 +7,7 @@ import { TableSkeleton } from './LoadingSkeleton';
 import { ALL_ROLE_TYPES, roleLabel } from '@/lib/db';
 import { ConfirmModal, FeedbackBanner } from './ConfirmDialog';
 import AnimatedModal from './Modal';
+import AnimatedNumber from './AnimatedNumber';
 import { useToast } from './ToastProvider';
 import { SlidePanel, SlideTabs, SwipeActionCard } from './SwipeMotion';
 
@@ -228,6 +229,37 @@ export default function UsersClient({ currentUserId }: { currentUserId: number }
           </button>
         </div>
       </div>
+
+      {!loading && (
+        <div className="workspace-summary-strip">
+          {[
+            { id: 'all' as RoleFilter, label: 'All Accounts', val: counts.all, badge: 'badge-slate' },
+            { id: '1' as RoleFilter, label: 'Admins', val: counts['1'], badge: 'badge-red' },
+            { id: '2' as RoleFilter, label: 'Coordinators', val: counts['2'], badge: 'badge-amber' },
+            { id: '4' as RoleFilter, label: 'Students', val: counts['4'], badge: 'badge-blue' },
+            { id: '5' as RoleFilter, label: 'Professors', val: counts['5'], badge: 'badge-green' },
+          ].map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              className={`summary-pill-card ${roleFilter === pill.id ? 'is-active' : ''}`}
+              onClick={() => {
+                setFilterDir(1);
+                setRoleFilter(pill.id);
+                setPage(1);
+              }}
+            >
+              <div>
+                <div className="summary-pill-label">{pill.label}</div>
+                <div className="summary-pill-val">
+                  <AnimatedNumber value={pill.val} />
+                </div>
+              </div>
+              <span className={`badge ${pill.badge}`}>{pill.label.split(' ')[0]}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <div style={{ marginBottom: 14 }}>
         <SlideTabs

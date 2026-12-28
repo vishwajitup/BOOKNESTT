@@ -19,6 +19,8 @@ import {
   RotateCw,
   ArrowRight,
   Sparkles,
+  Layers,
+  Zap,
 } from 'lucide-react';
 import { SlidePanel, SlideTabs, SwipeDeck } from '@/components/SwipeMotion';
 
@@ -422,11 +424,26 @@ export default function LoginPage() {
           <div className="brand-wordmark">
             Book<span>Nest</span>
           </div>
-          <div className="brand-subpill">Digital Public Library &amp; Book Exchange System</div>
+          <div className="brand-subpill">
+            <Sparkles size={13} />
+            <span>Digital Public Library &amp; Book Exchange System</span>
+          </div>
           <p>
             A unified community and school platform to donate books, browse shared catalogs,
             manage borrowing and due-date returns, and coordinate peer-to-peer book exchanges.
           </p>
+
+          <div className="login-metrics-strip">
+            <span className="login-metric-pill">
+              <Zap size={12} color="#0e9aa7" /> Live Inventory Sync
+            </span>
+            <span className="login-metric-pill">
+              <ShieldCheck size={12} color="#0284c7" /> Row-Level Security
+            </span>
+            <span className="login-metric-pill">
+              <Layers size={12} color="#6366f1" /> 8 Curated Shelves
+            </span>
+          </div>
 
           <div className="login-showcase-wrap">
             <SwipeDeck

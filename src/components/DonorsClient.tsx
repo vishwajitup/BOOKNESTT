@@ -8,6 +8,7 @@ import { TableTopControls, TablePagination } from './DataTableControls';
 import { TableSkeleton } from './LoadingSkeleton';
 import { ConfirmModal, FeedbackBanner } from './ConfirmDialog';
 import AnimatedModal from './Modal';
+import AnimatedNumber from './AnimatedNumber';
 import { useToast } from './ToastProvider';
 import { SlidePanel, SlideTabs, SwipeActionCard } from './SwipeMotion';
 
@@ -207,6 +208,33 @@ export default function DonorsClient({ user }: { user: SessionUser }) {
           )}
         </div>
       </div>
+
+      {!loading && (
+        <div className="workspace-summary-strip">
+          {filterTabs.map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              className={`summary-pill-card ${typeFilter === pill.id ? 'is-active' : ''}`}
+              onClick={() => {
+                setFilterDir(1);
+                setTypeFilter(pill.id);
+                setPage(1);
+              }}
+            >
+              <div>
+                <div className="summary-pill-label">{pill.label}</div>
+                <div className="summary-pill-val">
+                  <AnimatedNumber value={pill.badge} />
+                </div>
+              </div>
+              <span className="badge badge-blue">
+                {pill.id === 'all' ? 'All' : pill.label.split(' ')[0]}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <div style={{ marginBottom: 14 }}>
         <SlideTabs

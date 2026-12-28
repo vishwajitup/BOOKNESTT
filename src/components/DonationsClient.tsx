@@ -8,6 +8,7 @@ import { TableTopControls, TablePagination } from './DataTableControls';
 import { TableSkeleton } from './LoadingSkeleton';
 import { ConfirmModal, FeedbackBanner } from './ConfirmDialog';
 import AnimatedModal from './Modal';
+import AnimatedNumber from './AnimatedNumber';
 import { useToast } from './ToastProvider';
 import { SlideDrawer, SlidePanel, SlideTabs, SwipeActionCard } from './SwipeMotion';
 
@@ -345,6 +346,15 @@ export default function DonationsClient({
     }
   }
 
+  const totalCatalogCopies = useMemo(
+    () => books.reduce((sum, b) => sum + b.total_copies, 0),
+    [books]
+  );
+  const availableCatalogCopies = useMemo(
+    () => books.reduce((sum, b) => sum + b.available_copies, 0),
+    [books]
+  );
+
   return (
     <div className="panel">
       <div className="panel-header">
@@ -392,6 +402,56 @@ export default function DonationsClient({
           </button>
         </div>
       </div>
+
+      {!loading && (
+        <div className="workspace-summary-strip">
+          <button
+            type="button"
+            className={`summary-pill-card ${tab === 'catalog' ? 'is-active' : ''}`}
+            onClick={() => {
+              setTabDir(1);
+              setTab('catalog');
+              setPage(1);
+            }}
+          >
+            <div>
+              <div className="summary-pill-label">Catalog Titles</div>
+              <div className="summary-pill-val">
+                <AnimatedNumber value={books.length} />
+              </div>
+            </div>
+            <BookOpen size={20} color="#0e9aa7" />
+          </button>
+          <button
+            type="button"
+            className={`summary-pill-card ${tab === 'donations' ? 'is-active' : ''}`}
+            onClick={() => {
+              setTabDir(-1);
+              setTab('donations');
+              setPage(1);
+            }}
+          >
+            <div>
+              <div className="summary-pill-label">Donations Logged</div>
+              <div className="summary-pill-val">
+                <AnimatedNumber value={donations.length} />
+              </div>
+            </div>
+            <Layers size={20} color="#0284c7" />
+          </button>
+          <div className="summary-pill-card" style={{ cursor: 'default' }}>
+            <div>
+              <div className="summary-pill-label">Copies Available</div>
+              <div className="summary-pill-val" style={{ color: '#15803d' }}>
+                <AnimatedNumber value={availableCatalogCopies} />
+              </div>
+            </div>
+            <span className="badge badge-green">
+              of {totalCatalogCopies}
+            </span>
+          </div>
+        </div>
+      )}
 
       <FeedbackBanner
         error={loadErr || bannerErr}
