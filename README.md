@@ -30,3 +30,4 @@ BookNest is a web-based platform enabling community members, students, professor
 ## Contributors
 - **vishwajitup** ([@vishwajitup](https://github.com/vishwajitup)) — Repository Owner, Core Architecture, Auth & Frontend Portal
 - **shradha1329** ([@shradha1329](https://github.com/shradha1329)) — Member 3 (REST APIs, Stock Synchronization, User Governance, Schema Docs & Vercel Config)
+- **Sinchanausgr** ([@Sinchanausgr](https://github.com/Sinchanausgr)) — Opening Webpage Preloader & Frontend Experience
